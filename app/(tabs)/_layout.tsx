@@ -5,6 +5,7 @@ import { HapticTab } from "@/components/haptic-tab";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { Platform } from "react-native";
 import { useColors } from "@/hooks/use-colors";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 
 export default function TabLayout() {
   const colors = useColors();
@@ -31,8 +32,29 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Home",
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
+          title: "محادثة",
+          tabBarIcon: ({ color }) => <MaterialIcons name="chat" size={28} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="memory"
+        options={{
+          title: "الذاكرة",
+          tabBarIcon: ({ color }) => <MaterialIcons name="memory" size={28} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="settings"
+        options={{
+          title: "الإعدادات",
+          tabBarIcon: ({ color }) => <MaterialIcons name="settings" size={28} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="support"
+        options={{
+          title: "الدعم",
+          tabBarIcon: ({ color }) => <MaterialIcons name="help" size={28} color={color} />,
         }}
       />
     </Tabs>
