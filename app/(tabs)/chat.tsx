@@ -9,6 +9,8 @@ import {
   Platform,
   ActivityIndicator,
   Alert,
+  Keyboard,
+  Dimensions,
 } from "react-native";
 import { useState, useRef, useEffect } from "react";
 import { ScreenContainer } from "@/components/screen-container";
@@ -30,11 +32,13 @@ export default function ChatScreen() {
   const { isAuthenticated, user } = useAuth();
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState("");
+  const [inputHeight, setInputHeight] = useState(40);
   const [isLoading, setIsLoading] = useState(false);
   const [currentConversationId, setCurrentConversationId] = useState<number | null>(null);
   const [useWebSearch, setUseWebSearch] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
   const flatListRef = useRef<FlatList>(null);
+  const textInputRef = useRef<TextInput>(null);
 
   // tRPC queries and mutations
   const conversationsQuery = trpc.conversations.list.useQuery(undefined, {
@@ -84,6 +88,12 @@ export default function ChatScreen() {
     flatListRef.current?.scrollToEnd({ animated: true });
   };
 
+  const handleContentSizeChange = (contentWidth: number, contentHeight: number) => {
+    const maxHeight = 40 * 5; // 5 lines max
+    const newHeight = Math.min(Math.max(contentHeight, 40), maxHeight);
+    setInputHeight(newHeight);
+  };
+
   const handleNewConversation = async () => {
     try {
       await createConversationMutation.mutateAsync({
@@ -92,6 +102,7 @@ export default function ChatScreen() {
       });
       setMessages([]);
       setInputText("");
+      setInputHeight(40);
     } catch (error) {
       Alert.alert("خطأ", "فشل إنشاء محادثة جديدة");
     }
@@ -100,9 +111,11 @@ export default function ChatScreen() {
   const handleSendMessage = async () => {
     if (!inputText.trim() || !currentConversationId || isLoading) return;
 
-    const userMessage = inputText;
+    const userMessage = inputText.trim();
     setInputText("");
+    setInputHeight(40);
     setIsLoading(true);
+    Keyboard.dismiss();
 
     try {
       await sendMessageMutation.mutateAsync({
@@ -110,6 +123,7 @@ export default function ChatScreen() {
         content: userMessage,
         useWebSearch,
       });
+      setUseWebSearch(false);
     } catch (error) {
       Alert.alert("خطأ", "فشل إرسال الرسالة");
       setInputText(userMessage);
@@ -186,13 +200,12 @@ export default function ChatScreen() {
         </View>
       )}
 
-      <ScreenContainer className="flex-1 bg-background">
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         className="flex-1"
-        keyboardVerticalOffset={100}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
       >
-        <View className="flex-1 flex-col">
+        <View className="flex-1 flex-col bg-background">
           {/* Header */}
           <View className="flex-row items-center justify-between px-4 py-3 border-b border-border bg-surface">
             <TouchableOpacity
@@ -248,47 +261,69 @@ export default function ChatScreen() {
           )}
 
           {/* Input Area */}
-          <View className="flex-row items-end gap-2 px-4 py-3 bg-surface border-t border-border">
-            <TouchableOpacity
-              onPress={handleNewConversation}
-              className="p-2 active:opacity-70"
-            >
-              <MaterialIcons name="add" size={24} color={colors.primary} />
-            </TouchableOpacity>
-
-            <TextInput
-              value={inputText}
-              onChangeText={setInputText}
-              placeholder="اكتب رسالتك..."
-              placeholderTextColor={colors.muted}
-              className="flex-1 bg-background border border-border rounded-2xl px-4 py-3 text-foreground"
-              multiline
-              maxLength={5000}
-              editable={!isLoading}
-              textAlignVertical="center"
-            />
-
-            <TouchableOpacity
-              onPress={handleSendMessage}
-              disabled={!inputText.trim() || isLoading}
-              className={`p-2 rounded-full ${
-                inputText.trim() && !isLoading ? "bg-primary" : "bg-border"
-              } active:opacity-70`}
-            >
-              {isLoading ? (
-                <ActivityIndicator size="small" color="#0A0E27" />
-              ) : (
+          <View className="bg-surface border-t border-border px-3 py-2">
+            <View className="flex-row items-end gap-2">
+              {/* Search Button */}
+              <TouchableOpacity
+                onPress={() => setUseWebSearch(!useWebSearch)}
+                className={`p-2 rounded-lg active:opacity-70 ${
+                  useWebSearch ? "bg-primary" : "bg-background border border-border"
+                }`}
+              >
                 <MaterialIcons
-                  name="send"
+                  name="search"
                   size={20}
-                  color={inputText.trim() && !isLoading ? "#0A0E27" : colors.muted}
+                  color={useWebSearch ? "#0A0E27" : colors.primary}
                 />
-              )}
-            </TouchableOpacity>
+              </TouchableOpacity>
+
+              {/* Text Input */}
+              <View className="flex-1 bg-background border border-border rounded-2xl">
+                <TextInput
+                  ref={textInputRef}
+                  value={inputText}
+                  onChangeText={setInputText}
+                  onContentSizeChange={(e) =>
+                    handleContentSizeChange(
+                      e.nativeEvent.contentSize.width,
+                      e.nativeEvent.contentSize.height
+                    )
+                  }
+                  placeholder="اكتب رسالتك..."
+                  placeholderTextColor={colors.muted}
+                  className="px-4 py-3 text-foreground text-sm"
+                  multiline
+                  maxLength={500}
+                  editable={!isLoading}
+                  scrollEnabled={false}
+                  style={{
+                    height: inputHeight,
+                    maxHeight: 40 * 5,
+                    textAlignVertical: "center",
+                  }}
+                />
+              </View>
+
+              {/* Send Button */}
+              <TouchableOpacity
+                onPress={handleSendMessage}
+                disabled={!inputText.trim() || isLoading}
+                className={`p-2 rounded-lg active:opacity-70 ${
+                  inputText.trim() && !isLoading
+                    ? "bg-primary"
+                    : "bg-muted opacity-50"
+                }`}
+              >
+                {isLoading ? (
+                  <ActivityIndicator size={20} color="#0A0E27" />
+                ) : (
+                  <MaterialIcons name="send" size={20} color="#0A0E27" />
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </KeyboardAvoidingView>
-    </ScreenContainer>
     </View>
   );
 }
