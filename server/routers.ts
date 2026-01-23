@@ -5,6 +5,7 @@ import { publicProcedure, router, protectedProcedure } from "./_core/trpc";
 import { z } from "zod";
 import * as db from "./db";
 import { invokeLLM } from "./_core/llm";
+import { searchWeb } from "./_core/search";
 
 export const appRouter = router({
   system: systemRouter,
@@ -51,6 +52,7 @@ export const appRouter = router({
       .input(z.object({
         conversationId: z.number(),
         content: z.string().min(1).max(5000),
+        useWebSearch: z.boolean().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         // Save user message
@@ -70,11 +72,18 @@ export const appRouter = router({
           ? `\n\nمعلومات عن المستخدم:\n${userMemory.map(m => `- ${m.title}: ${m.content}`).join('\n')}`
           : '';
 
+        // Perform web search if requested
+        let searchContext = '';
+        if (input.useWebSearch) {
+          const searchResults = await searchWeb(input.content);
+          searchContext = `\n\nنتائج البحث:\n${searchResults}`;
+        }
+
         // Prepare messages for LLM
         const llmMessages = [
           {
             role: "system",
-            content: `أنت سيف AI، مساعد ذكي شخصي مسلم. تتحدث بالعامية المصرية بشكل طبيعي وودود. تحترم القيم الإسلامية وتقدم نصائح ذكية وتحليلية.${memoryContext}`,
+            content: `أنت سيف AI، مساعد ذكي شخصي مسلم. تتحدث بالعامية المصرية بشكل طبيعي وودود. تحترم القيم الإسلامية وتقدم نصائح ذكية وتحليلية.${memoryContext}${searchContext}`,
           },
           ...conversationMessages.map(msg => ({
             role: (msg.sender === "user" ? "user" : "assistant") as any,
@@ -124,6 +133,18 @@ export const appRouter = router({
     delete: protectedProcedure
       .input(z.object({ id: z.number() }))
       .mutation(({ input }) => db.deleteMemoryItem(input.id)),
+  }),
+
+  // Search
+  search: router({
+    web: protectedProcedure
+      .input(z.object({
+        query: z.string().min(1).max(500),
+      }))
+      .mutation(async ({ input }) => {
+        const results = await searchWeb(input.query);
+        return { results };
+      }),
   }),
 
   // Settings

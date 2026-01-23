@@ -31,6 +31,7 @@ export default function ChatScreen() {
   const [inputText, setInputText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [currentConversationId, setCurrentConversationId] = useState<number | null>(null);
+  const [useWebSearch, setUseWebSearch] = useState(false);
   const flatListRef = useRef<FlatList>(null);
 
   // tRPC queries and mutations
@@ -105,6 +106,7 @@ export default function ChatScreen() {
       await sendMessageMutation.mutateAsync({
         conversationId: currentConversationId,
         content: userMessage,
+        useWebSearch,
       });
     } catch (error) {
       Alert.alert("خطأ", "فشل إرسال الرسالة");
