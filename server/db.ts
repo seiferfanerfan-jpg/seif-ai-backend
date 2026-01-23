@@ -89,4 +89,164 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+// ============ Conversations ============
+
+import { desc } from "drizzle-orm";
+import {
+  conversations,
+  messages,
+  memoryItems,
+  userSettings,
+  type InsertConversation,
+  type InsertMessage,
+  type InsertMemoryItem,
+  type InsertUserSettings,
+} from "../drizzle/schema";
+
+export async function getUserConversations(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+
+  return db
+    .select()
+    .from(conversations)
+    .where(eq(conversations.userId, userId))
+    .orderBy(desc(conversations.updatedAt));
+}
+
+export async function createConversation(data: InsertConversation) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.insert(conversations).values(data);
+  return result[0]?.insertId || 0;
+}
+
+export async function updateConversation(
+  id: number,
+  data: Partial<InsertConversation>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.update(conversations).set(data).where(eq(conversations.id, id));
+}
+
+export async function deleteConversation(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .delete(messages)
+    .where(eq(messages.conversationId, id));
+
+  await db.delete(conversations).where(eq(conversations.id, id));
+}
+
+// ============ Messages ============
+
+export async function getConversationMessages(conversationId: number) {
+  const db = await getDb();
+  if (!db) return [];
+
+  return db
+    .select()
+    .from(messages)
+    .where(eq(messages.conversationId, conversationId))
+    .orderBy(messages.createdAt);
+}
+
+export async function createMessage(data: InsertMessage) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.insert(messages).values(data);
+
+  if (data.conversationId) {
+    await updateConversation(data.conversationId, {
+      updatedAt: new Date(),
+    });
+  }
+
+  return result[0]?.insertId || 0;
+}
+
+export async function deleteMessage(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.delete(messages).where(eq(messages.id, id));
+}
+
+// ============ Memory Items ============
+
+export async function getUserMemoryItems(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+
+  return db
+    .select()
+    .from(memoryItems)
+    .where(eq(memoryItems.userId, userId))
+    .orderBy(desc(memoryItems.createdAt));
+}
+
+export async function createMemoryItem(data: InsertMemoryItem) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.insert(memoryItems).values(data);
+  return result[0]?.insertId || 0;
+}
+
+export async function updateMemoryItem(
+  id: number,
+  data: Partial<InsertMemoryItem>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.update(memoryItems).set(data).where(eq(memoryItems.id, id));
+}
+
+export async function deleteMemoryItem(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.delete(memoryItems).where(eq(memoryItems.id, id));
+}
+
+// ============ User Settings ============
+
+export async function getUserSettings(userId: number) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const result = await db
+    .select()
+    .from(userSettings)
+    .where(eq(userSettings.userId, userId));
+
+  return result[0] || null;
+}
+
+export async function createUserSettings(data: InsertUserSettings) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.insert(userSettings).values(data);
+  return result[0]?.insertId || 0;
+}
+
+export async function updateUserSettings(
+  userId: number,
+  data: Partial<InsertUserSettings>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .update(userSettings)
+    .set(data)
+    .where(eq(userSettings.userId, userId));
+}

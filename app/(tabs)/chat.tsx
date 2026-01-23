@@ -7,10 +7,14 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
+  ActivityIndicator,
+  Alert,
 } from "react-native";
 import { useState, useRef, useEffect } from "react";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
+import { useAuth } from "@/hooks/use-auth";
+import { trpc } from "@/lib/trpc";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 
 interface Message {
@@ -18,58 +22,105 @@ interface Message {
   text: string;
   sender: "user" | "ai";
   timestamp: Date;
-  isLoading?: boolean;
 }
 
 export default function ChatScreen() {
   const colors = useColors();
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "1",
-      text: "السلام عليكم ورحمة الله وبركاته! أنا سيف AI، صديقك الذكي. كيف أساعدك اليوم؟",
-      sender: "ai",
-      timestamp: new Date(),
-    },
-  ]);
+  const { isAuthenticated, user } = useAuth();
+  const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [currentConversationId, setCurrentConversationId] = useState<number | null>(null);
   const flatListRef = useRef<FlatList>(null);
+
+  // tRPC queries and mutations
+  const conversationsQuery = trpc.conversations.list.useQuery(undefined, {
+    enabled: isAuthenticated,
+  });
+
+  const messagesQuery = trpc.messages.list.useQuery(
+    { conversationId: currentConversationId || 0 },
+    { enabled: isAuthenticated && currentConversationId !== null }
+  );
+
+  const sendMessageMutation = trpc.messages.send.useMutation({
+    onSuccess: () => {
+      messagesQuery.refetch();
+    },
+  });
+
+  const createConversationMutation = trpc.conversations.create.useMutation({
+    onSuccess: (id) => {
+      setCurrentConversationId(id);
+      conversationsQuery.refetch();
+    },
+  });
+
+  // Set current conversation when data loads
+  useEffect(() => {
+    if (conversationsQuery.data && conversationsQuery.data.length > 0 && !currentConversationId) {
+      setCurrentConversationId(conversationsQuery.data[0].id);
+    }
+  }, [conversationsQuery.data]);
+
+  // Update messages when query data changes
+  useEffect(() => {
+    if (messagesQuery.data) {
+      const formattedMessages = messagesQuery.data.map((msg) => ({
+        id: msg.id.toString(),
+        text: msg.content,
+        sender: msg.sender as "user" | "ai",
+        timestamp: new Date(msg.createdAt),
+      }));
+      setMessages(formattedMessages);
+      scrollToBottom();
+    }
+  }, [messagesQuery.data]);
 
   const scrollToBottom = () => {
     flatListRef.current?.scrollToEnd({ animated: true });
   };
 
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+  const handleNewConversation = async () => {
+    try {
+      await createConversationMutation.mutateAsync({
+        title: "محادثة جديدة",
+        description: undefined,
+      });
+      setMessages([]);
+      setInputText("");
+    } catch (error) {
+      Alert.alert("خطأ", "فشل إنشاء محادثة جديدة");
+    }
+  };
 
   const handleSendMessage = async () => {
-    if (!inputText.trim()) return;
+    if (!inputText.trim() || !currentConversationId || isLoading) return;
 
-    // Add user message
-    const userMessage: Message = {
-      id: Date.now().toString(),
-      text: inputText,
-      sender: "user",
-      timestamp: new Date(),
-    };
-
-    setMessages((prev) => [...prev, userMessage]);
+    const userMessage = inputText;
     setInputText("");
     setIsLoading(true);
 
-    // Simulate AI response (replace with actual API call)
-    setTimeout(() => {
-      const aiMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        text: `رد ذكي على: "${inputText.substring(0, 30)}..."`,
-        sender: "ai",
-        timestamp: new Date(),
-      };
-      setMessages((prev) => [...prev, aiMessage]);
+    try {
+      await sendMessageMutation.mutateAsync({
+        conversationId: currentConversationId,
+        content: userMessage,
+      });
+    } catch (error) {
+      Alert.alert("خطأ", "فشل إرسال الرسالة");
+      setInputText(userMessage);
+    } finally {
       setIsLoading(false);
-    }, 1000);
+    }
   };
+
+  if (!isAuthenticated) {
+    return (
+      <ScreenContainer className="items-center justify-center">
+        <ActivityIndicator size="large" color={colors.primary} />
+      </ScreenContainer>
+    );
+  }
 
   const renderMessage = ({ item }: { item: Message }) => {
     const isUser = item.sender === "user";
@@ -124,38 +175,52 @@ export default function ChatScreen() {
               </Text>
               <Text className="text-xs text-muted">متصل الآن</Text>
             </View>
-            <TouchableOpacity className="p-2 active:opacity-70">
-              <MaterialIcons name="more-vert" size={24} color={colors.foreground} />
+            <TouchableOpacity
+              onPress={handleNewConversation}
+              className="p-2 active:opacity-70"
+            >
+              <MaterialIcons name="add" size={24} color={colors.primary} />
             </TouchableOpacity>
           </View>
 
           {/* Messages List */}
-          <FlatList
-            ref={flatListRef}
-            data={messages}
-            renderItem={renderMessage}
-            keyExtractor={(item) => item.id}
-            contentContainerStyle={{ paddingVertical: 12 }}
-            onContentSizeChange={scrollToBottom}
-            scrollEnabled={true}
-          />
+          {messages.length > 0 ? (
+            <FlatList
+              ref={flatListRef}
+              data={messages}
+              renderItem={renderMessage}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={{ paddingVertical: 12 }}
+              onContentSizeChange={scrollToBottom}
+              scrollEnabled={true}
+            />
+          ) : (
+            <View className="flex-1 items-center justify-center px-4">
+              <MaterialIcons name="chat" size={64} color={colors.muted} />
+              <Text className="text-lg font-semibold text-foreground mt-4">
+                ابدأ محادثة جديدة
+              </Text>
+              <Text className="text-sm text-muted text-center mt-2">
+                تحدث مع سيف AI عن أي شيء يخطر ببالك
+              </Text>
+            </View>
+          )}
 
           {/* Loading Indicator */}
           {isLoading && (
             <View className="flex-row justify-start px-4 py-2">
               <View className="bg-surface rounded-2xl rounded-bl-none px-4 py-3 border border-border">
-                <View className="flex-row gap-1">
-                  <View className="w-2 h-2 rounded-full bg-muted animate-pulse" />
-                  <View className="w-2 h-2 rounded-full bg-muted animate-pulse" />
-                  <View className="w-2 h-2 rounded-full bg-muted animate-pulse" />
-                </View>
+                <ActivityIndicator size="small" color={colors.primary} />
               </View>
             </View>
           )}
 
           {/* Input Area */}
           <View className="flex-row items-end gap-2 px-4 py-3 bg-surface border-t border-border">
-            <TouchableOpacity className="p-2 active:opacity-70">
+            <TouchableOpacity
+              onPress={handleNewConversation}
+              className="p-2 active:opacity-70"
+            >
               <MaterialIcons name="add" size={24} color={colors.primary} />
             </TouchableOpacity>
 
@@ -166,7 +231,7 @@ export default function ChatScreen() {
               placeholderTextColor={colors.muted}
               className="flex-1 bg-background border border-border rounded-2xl px-4 py-3 text-foreground"
               multiline
-              maxLength={500}
+              maxLength={5000}
               editable={!isLoading}
               textAlignVertical="center"
             />
@@ -178,15 +243,15 @@ export default function ChatScreen() {
                 inputText.trim() && !isLoading ? "bg-primary" : "bg-border"
               } active:opacity-70`}
             >
-              <MaterialIcons
-                name="send"
-                size={20}
-                color={inputText.trim() && !isLoading ? "#0A0E27" : colors.muted}
-              />
-            </TouchableOpacity>
-
-            <TouchableOpacity className="p-2 active:opacity-70">
-              <MaterialIcons name="mic" size={24} color={colors.primary} />
+              {isLoading ? (
+                <ActivityIndicator size="small" color="#0A0E27" />
+              ) : (
+                <MaterialIcons
+                  name="send"
+                  size={20}
+                  color={inputText.trim() && !isLoading ? "#0A0E27" : colors.muted}
+                />
+              )}
             </TouchableOpacity>
           </View>
         </View>
