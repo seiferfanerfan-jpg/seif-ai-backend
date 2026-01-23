@@ -250,3 +250,15 @@ export async function updateUserSettings(
     .set(data)
     .where(eq(userSettings.userId, userId));
 }
+
+export async function generateConversationTitle(messages: Array<{ content: string; sender: string }>) {
+  if (messages.length === 0) return "محادثة جديدة";
+  
+  // Get first user message
+  const firstUserMessage = messages.find(m => m.sender === "user");
+  if (!firstUserMessage) return "محادثة جديدة";
+  
+  // Truncate to first 50 characters
+  const title = firstUserMessage.content.substring(0, 50).trim();
+  return title.length > 0 ? title : "محادثة جديدة";
+}

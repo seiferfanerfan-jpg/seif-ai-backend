@@ -16,6 +16,7 @@ import { useColors } from "@/hooks/use-colors";
 import { useAuth } from "@/hooks/use-auth";
 import { trpc } from "@/lib/trpc";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { ConversationsSidebar } from "@/components/conversations-sidebar";
 
 interface Message {
   id: string;
@@ -32,6 +33,7 @@ export default function ChatScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [currentConversationId, setCurrentConversationId] = useState<number | null>(null);
   const [useWebSearch, setUseWebSearch] = useState(false);
+  const [showSidebar, setShowSidebar] = useState(false);
   const flatListRef = useRef<FlatList>(null);
 
   // tRPC queries and mutations
@@ -162,7 +164,29 @@ export default function ChatScreen() {
   };
 
   return (
-    <ScreenContainer className="flex-1 bg-background">
+    <View className="flex-1 flex-row bg-background">
+      {/* Sidebar */}
+      {showSidebar && (
+        <View className="w-64 border-r border-border">
+          <ConversationsSidebar
+            conversations={conversationsQuery.data || []}
+            currentConversationId={currentConversationId}
+            onSelectConversation={(id) => {
+              setCurrentConversationId(id);
+              setShowSidebar(false);
+            }}
+            onNewConversation={handleNewConversation}
+            onDeleteConversation={(id) => {
+              if (currentConversationId === id) {
+                setCurrentConversationId(null);
+              }
+            }}
+            isLoading={conversationsQuery.isLoading}
+          />
+        </View>
+      )}
+
+      <ScreenContainer className="flex-1 bg-background">
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         className="flex-1"
@@ -171,6 +195,12 @@ export default function ChatScreen() {
         <View className="flex-1 flex-col">
           {/* Header */}
           <View className="flex-row items-center justify-between px-4 py-3 border-b border-border bg-surface">
+            <TouchableOpacity
+              onPress={() => setShowSidebar(!showSidebar)}
+              className="p-2 active:opacity-70"
+            >
+              <MaterialIcons name="menu" size={24} color={colors.primary} />
+            </TouchableOpacity>
             <View className="flex-1">
               <Text className="text-lg font-bold text-foreground">
                 سيف AI
@@ -259,5 +289,6 @@ export default function ChatScreen() {
         </View>
       </KeyboardAvoidingView>
     </ScreenContainer>
+    </View>
   );
 }

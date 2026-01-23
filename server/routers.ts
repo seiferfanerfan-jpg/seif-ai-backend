@@ -4,6 +4,7 @@ import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router, protectedProcedure } from "./_core/trpc";
 import { z } from "zod";
 import * as db from "./db";
+import { generateConversationTitle } from "./db";
 import { invokeLLM } from "./_core/llm";
 import { searchWeb } from "./_core/search";
 
@@ -106,6 +107,13 @@ export const appRouter = router({
           sender: "ai",
           content: typeof aiContent === 'string' ? aiContent : JSON.stringify(aiContent),
         });
+
+        // Auto-generate conversation title if it's the first message
+        const allMessages = await db.getConversationMessages(input.conversationId);
+        if (allMessages.length === 2) { // Only user and AI message
+          const title = await generateConversationTitle(allMessages);
+          await db.updateConversation(input.conversationId, { title });
+        }
 
         return { success: true, messageId: aiMessageId };
       }),
