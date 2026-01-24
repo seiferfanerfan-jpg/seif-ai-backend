@@ -125,7 +125,18 @@ export default function ChatScreen() {
       });
       setUseWebSearch(false);
     } catch (error) {
-      Alert.alert("خطأ", "فشل إرسال الرسالة");
+      const errorMessage = error instanceof Error ? error.message : 'فشل إرسال الرسالة';
+      
+      let displayMessage = 'فشل إرسال الرسالة';
+      if (errorMessage.includes('timeout') || errorMessage.includes('Timeout')) {
+        displayMessage = 'انتهت مهلة الانتظار. تأكد من اتصالك بالإنترنت وحاول مرة أخرى';
+      } else if (errorMessage.includes('network') || errorMessage.includes('Network')) {
+        displayMessage = 'خطأ في الاتصال. تحقق من اتصالك بالإنترنت';
+      } else if (errorMessage.includes('401') || errorMessage.includes('403')) {
+        displayMessage = 'انتهت جلستك. يرجى تسجيل الدخول مرة أخرى';
+      }
+      
+      Alert.alert("خطأ", displayMessage);
       setInputText(userMessage);
     } finally {
       setIsLoading(false);
