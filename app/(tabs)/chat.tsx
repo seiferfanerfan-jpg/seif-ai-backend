@@ -262,11 +262,16 @@ export default function ChatScreen() {
             </View>
           )}
 
-          {/* Loading Indicator */}
+          {/* Loading Indicator - Typing */}
           {isLoading && (
             <View className="flex-row justify-start px-4 py-2">
-              <View className="bg-surface rounded-2xl rounded-bl-none px-4 py-3 border border-border">
-                <ActivityIndicator size="small" color={colors.primary} />
+              <View className="bg-surface rounded-2xl rounded-bl-none px-4 py-3 border border-border flex-row items-center gap-1">
+                <Text className="text-muted text-sm">سيف يكتب</Text>
+                <View className="flex-row gap-1">
+                  <View className="w-2 h-2 rounded-full bg-primary opacity-100" />
+                  <View className="w-2 h-2 rounded-full bg-primary opacity-60" />
+                  <View className="w-2 h-2 rounded-full bg-primary opacity-30" />
+                </View>
               </View>
             </View>
           )}
