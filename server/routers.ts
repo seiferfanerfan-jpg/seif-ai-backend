@@ -7,6 +7,7 @@ import * as db from "./db";
 import { generateConversationTitle } from "./db";
 import { invokeLLM } from "./_core/llm";
 import { searchWeb } from "./_core/search";
+import { requestOTP, verifyOTP } from "./_core/otp";
 
 export const appRouter = router({
   system: systemRouter,

@@ -15,6 +15,13 @@
       "when": 1769045894977,
       "tag": "0001_robust_big_bertha",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1769276742974,
+      "tag": "0002_lush_stark_industries",
+      "breakpoints": true
     }
   ]
 }
