@@ -79,26 +79,17 @@ export default function OnboardingScreen() {
           {/* Action Buttons */}
           <View className="gap-3">
             <TouchableOpacity
-              onPress={() => router.push("/otp-phone")}
+              onPress={handleGoogleSignIn}
               className="bg-primary rounded-full py-4 items-center active:opacity-80"
             >
-              <Text className="text-background font-bold text-lg">
-                تسجيل دخول برقم الهاتف
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={handleGoogleSignIn}
-              className="bg-surface rounded-full py-4 items-center active:opacity-80 border border-border"
-            >
-              <Text className="text-foreground font-semibold text-lg">
-                أو ادخل مع Google
+              <Text className="text-foreground font-bold text-lg">
+                ابدأ الآن مع Google
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               onPress={handleSkip}
-              className="bg-background rounded-full py-4 items-center active:opacity-80 border border-border"
+              className="bg-surface rounded-full py-4 items-center active:opacity-80 border border-border"
             >
               <Text className="text-foreground font-semibold text-lg">
                 تخطي

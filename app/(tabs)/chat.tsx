@@ -10,8 +10,9 @@ import {
   ActivityIndicator,
   Alert,
   Keyboard,
+  Dimensions,
 } from "react-native";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect } from "react";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useAuth } from "@/hooks/use-auth";
@@ -28,7 +29,7 @@ interface Message {
 
 export default function ChatScreen() {
   const colors = useColors();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState("");
   const [inputHeight, setInputHeight] = useState(40);
@@ -39,29 +40,19 @@ export default function ChatScreen() {
   const flatListRef = useRef<FlatList>(null);
   const textInputRef = useRef<TextInput>(null);
 
-  // tRPC queries
+  // tRPC queries and mutations
   const conversationsQuery = trpc.conversations.list.useQuery(undefined, {
     enabled: isAuthenticated,
-    retry: 1,
-    staleTime: 30000,
   });
 
   const messagesQuery = trpc.messages.list.useQuery(
     { conversationId: currentConversationId || 0 },
-    { 
-      enabled: isAuthenticated && currentConversationId !== null,
-      retry: 1,
-      staleTime: 10000,
-    }
+    { enabled: isAuthenticated && currentConversationId !== null }
   );
 
   const sendMessageMutation = trpc.messages.send.useMutation({
     onSuccess: () => {
       messagesQuery.refetch();
-    },
-    onError: (error: any) => {
-      const errorMessage = error?.message || "فشل إرسال الرسالة";
-      Alert.alert("خطأ", errorMessage);
     },
   });
 
@@ -70,34 +61,16 @@ export default function ChatScreen() {
       setCurrentConversationId(id);
       conversationsQuery.refetch();
     },
-    onError: (error: any) => {
-      Alert.alert("خطأ", "فشل إنشاء محادثة جديدة");
-    },
   });
 
-  // Initialize conversation
+  // Set current conversation when data loads
   useEffect(() => {
-    if (
-      conversationsQuery.data &&
-      conversationsQuery.data.length > 0 &&
-      !currentConversationId
-    ) {
+    if (conversationsQuery.data && conversationsQuery.data.length > 0 && !currentConversationId) {
       setCurrentConversationId(conversationsQuery.data[0].id);
-    } else if (
-      conversationsQuery.data &&
-      conversationsQuery.data.length === 0 &&
-      isAuthenticated &&
-      !currentConversationId
-    ) {
-      // Create first conversation if none exist
-      createConversationMutation.mutate({
-        title: "محادثة جديدة",
-        description: undefined,
-      });
     }
-  }, [conversationsQuery.data, isAuthenticated, currentConversationId]);
+  }, [conversationsQuery.data]);
 
-  // Update messages
+  // Update messages when query data changes
   useEffect(() => {
     if (messagesQuery.data) {
       const formattedMessages = messagesQuery.data.map((msg) => ({
@@ -111,14 +84,12 @@ export default function ChatScreen() {
     }
   }, [messagesQuery.data]);
 
-  const scrollToBottom = useCallback(() => {
-    setTimeout(() => {
-      flatListRef.current?.scrollToEnd({ animated: true });
-    }, 100);
-  }, []);
+  const scrollToBottom = () => {
+    flatListRef.current?.scrollToEnd({ animated: true });
+  };
 
   const handleContentSizeChange = (contentWidth: number, contentHeight: number) => {
-    const maxHeight = 40 * 5;
+    const maxHeight = 40 * 5; // 5 lines max
     const newHeight = Math.min(Math.max(contentHeight, 40), maxHeight);
     setInputHeight(newHeight);
   };
@@ -153,24 +124,18 @@ export default function ChatScreen() {
         useWebSearch,
       });
       setUseWebSearch(false);
-    } catch (error: any) {
-      const errorMessage = error?.message || "فشل إرسال الرسالة";
-      let displayMessage = "فشل إرسال الرسالة";
-
-      if (errorMessage.includes("timeout") || errorMessage.includes("Timeout")) {
-        displayMessage = "انتهت مهلة الانتظار. تأكد من اتصالك بالإنترنت وحاول مرة أخرى";
-      } else if (
-        errorMessage.includes("network") ||
-        errorMessage.includes("Network")
-      ) {
-        displayMessage = "خطأ في الاتصال. تحقق من اتصالك بالإنترنت";
-      } else if (
-        errorMessage.includes("401") ||
-        errorMessage.includes("403")
-      ) {
-        displayMessage = "انتهت جلستك. يرجى تسجيل الدخول مرة أخرى";
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'فشل إرسال الرسالة';
+      
+      let displayMessage = 'فشل إرسال الرسالة';
+      if (errorMessage.includes('timeout') || errorMessage.includes('Timeout')) {
+        displayMessage = 'انتهت مهلة الانتظار. تأكد من اتصالك بالإنترنت وحاول مرة أخرى';
+      } else if (errorMessage.includes('network') || errorMessage.includes('Network')) {
+        displayMessage = 'خطأ في الاتصال. تحقق من اتصالك بالإنترنت';
+      } else if (errorMessage.includes('401') || errorMessage.includes('403')) {
+        displayMessage = 'انتهت جلستك. يرجى تسجيل الدخول مرة أخرى';
       }
-
+      
       Alert.alert("خطأ", displayMessage);
       setInputText(userMessage);
     } finally {
@@ -203,14 +168,14 @@ export default function ChatScreen() {
         >
           <Text
             className={`text-base leading-relaxed ${
-              isUser ? "text-background" : "text-foreground"
+              isUser ? "text-foreground" : "text-foreground"
             }`}
           >
             {item.text}
           </Text>
           <Text
             className={`text-xs mt-1 ${
-              isUser ? "text-background opacity-70" : "text-muted"
+              isUser ? "text-foreground opacity-70" : "text-muted"
             }`}
           >
             {item.timestamp.toLocaleTimeString("ar-EG", {
@@ -282,8 +247,8 @@ export default function ChatScreen() {
               renderItem={renderMessage}
               keyExtractor={(item) => item.id}
               contentContainerStyle={{ paddingVertical: 12 }}
+              onContentSizeChange={scrollToBottom}
               scrollEnabled={true}
-              onEndReachedThreshold={0.1}
             />
           ) : (
             <View className="flex-1 items-center justify-center px-4">
@@ -297,16 +262,11 @@ export default function ChatScreen() {
             </View>
           )}
 
-          {/* Loading Indicator - Typing */}
+          {/* Loading Indicator */}
           {isLoading && (
             <View className="flex-row justify-start px-4 py-2">
-              <View className="bg-surface rounded-2xl rounded-bl-none px-4 py-3 border border-border flex-row items-center gap-1">
-                <Text className="text-muted text-sm">سيف يكتب</Text>
-                <View className="flex-row gap-1">
-                  <View className="w-2 h-2 rounded-full bg-primary opacity-100" />
-                  <View className="w-2 h-2 rounded-full bg-primary opacity-60" />
-                  <View className="w-2 h-2 rounded-full bg-primary opacity-30" />
-                </View>
+              <View className="bg-surface rounded-2xl rounded-bl-none px-4 py-3 border border-border">
+                <ActivityIndicator size="small" color={colors.primary} />
               </View>
             </View>
           )}
@@ -324,7 +284,7 @@ export default function ChatScreen() {
                 <MaterialIcons
                   name="search"
                   size={20}
-                  color={useWebSearch ? colors.background : colors.primary}
+                  color={useWebSearch ? "#0A0E27" : colors.primary}
                 />
               </TouchableOpacity>
 
@@ -366,9 +326,9 @@ export default function ChatScreen() {
                 }`}
               >
                 {isLoading ? (
-                  <ActivityIndicator size={20} color={colors.background} />
+                  <ActivityIndicator size={20} color="#0A0E27" />
                 ) : (
-                  <MaterialIcons name="send" size={20} color={colors.background} />
+                  <MaterialIcons name="send" size={20} color="#0A0E27" />
                 )}
               </TouchableOpacity>
             </View>
