@@ -13,6 +13,7 @@ import { useState, useRef, useEffect } from "react";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { islamicSystemPrompt } from "@/lib/islamic-prompt";
 
 interface Message {
   id: string;
@@ -66,6 +67,7 @@ export default function ChatScreen() {
             conversationId: 1,
             content: userMessage,
             useSearch: false,
+            systemPrompt: islamicSystemPrompt,
           },
         }),
       });
