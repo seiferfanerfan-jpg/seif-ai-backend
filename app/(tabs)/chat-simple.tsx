@@ -55,12 +55,25 @@ export default function ChatScreen() {
     setMessages((prev) => [...prev, newUserMessage]);
 
     try {
-      // Simulate AI response
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      // Call API to get AI response
+      const response = await fetch("http://127.0.0.1:3000/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          message: userMessage,
+        }),
+      });
 
+      if (!response.ok) {
+        throw new Error("Failed to get response");
+      }
+
+      const data = await response.json();
       const aiResponse: Message = {
         id: (Date.now() + 1).toString(),
-        text: `تم استقبال رسالتك: "${userMessage}". هذا رد تجريبي من سيف AI. سيتم تحسين الردود قريباً.`,
+        text: data.reply || "عذراً، لم أتمكن من الرد على رسالتك.",
         sender: "ai",
         timestamp: new Date(),
       };
@@ -68,7 +81,15 @@ export default function ChatScreen() {
       setMessages((prev) => [...prev, aiResponse]);
       flatListRef.current?.scrollToEnd({ animated: true });
     } catch (error) {
-      Alert.alert("خطأ", "فشل إرسال الرسالة");
+      // Fallback to simple response if API fails
+      const aiResponse: Message = {
+        id: (Date.now() + 1).toString(),
+        text: `تم استقبال رسالتك: "${userMessage}". سيتم تحسين الردود قريباً.`,
+        sender: "ai",
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, aiResponse]);
+      flatListRef.current?.scrollToEnd({ animated: true });
     } finally {
       setIsLoading(false);
     }
