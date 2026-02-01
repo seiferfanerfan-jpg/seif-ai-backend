@@ -55,14 +55,18 @@ export default function ChatScreen() {
     setMessages((prev) => [...prev, newUserMessage]);
 
     try {
-      // Call API to get AI response
-      const response = await fetch("http://127.0.0.1:3000/api/chat", {
+      // Call LLM API to get AI response
+      const response = await fetch("http://127.0.0.1:3000/trpc/messages.send", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          message: userMessage,
+          json: {
+            conversationId: 1,
+            content: userMessage,
+            useSearch: false,
+          },
         }),
       });
 
@@ -71,9 +75,11 @@ export default function ChatScreen() {
       }
 
       const data = await response.json();
+      const aiText = data.result?.data?.aiMessage?.content || "عذراً، لم أتمكن من الرد على رسالتك.";
+      
       const aiResponse: Message = {
         id: (Date.now() + 1).toString(),
-        text: data.reply || "عذراً، لم أتمكن من الرد على رسالتك.",
+        text: aiText,
         sender: "ai",
         timestamp: new Date(),
       };
@@ -81,10 +87,11 @@ export default function ChatScreen() {
       setMessages((prev) => [...prev, aiResponse]);
       flatListRef.current?.scrollToEnd({ animated: true });
     } catch (error) {
+      console.error("Error:", error);
       // Fallback to simple response if API fails
       const aiResponse: Message = {
         id: (Date.now() + 1).toString(),
-        text: `تم استقبال رسالتك: "${userMessage}". سيتم تحسين الردود قريباً.`,
+        text: "عذراً، حدث خطأ في الاتصال. يرجى محاولة لاحقاً.",
         sender: "ai",
         timestamp: new Date(),
       };
