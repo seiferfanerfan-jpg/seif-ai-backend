@@ -9,41 +9,57 @@ import {
   Alert,
   ActivityIndicator,
 } from "react-native";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
-import { useAuth } from "@/hooks/use-auth";
-import { trpc } from "@/lib/trpc";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+interface MemoryItem {
+  id: string;
+  title: string;
+  content: string;
+  category: "personal" | "preferences" | "notes" | "task";
+  createdAt: number;
+}
 
 export default function MemoryScreen() {
   const colors = useColors();
-  const { isAuthenticated } = useAuth();
+  const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<"personal" | "preferences" | "notes" | "task">("personal");
   const [newMemory, setNewMemory] = useState({
     title: "",
     content: "",
   });
+  const [isLoading, setIsLoading] = useState(true);
 
-  // tRPC queries and mutations
-  const memoryQuery = trpc.memory.list.useQuery(undefined, {
-    enabled: isAuthenticated,
-  });
+  // تحميل الذاكرة المحفوظة
+  useEffect(() => {
+    loadMemories();
+  }, []);
 
-  const createMemoryMutation = trpc.memory.create.useMutation({
-    onSuccess: () => {
-      memoryQuery.refetch();
-      setShowAddModal(false);
-      setNewMemory({ title: "", content: "" });
-    },
-  });
+  const loadMemories = async () => {
+    try {
+      setIsLoading(true);
+      const saved = await AsyncStorage.getItem("memories");
+      if (saved) {
+        setMemories(JSON.parse(saved));
+      }
+    } catch (error) {
+      console.error("Error loading memories:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
-  const deleteMemoryMutation = trpc.memory.delete.useMutation({
-    onSuccess: () => {
-      memoryQuery.refetch();
-    },
-  });
+  const saveMemories = async (items: MemoryItem[]) => {
+    try {
+      await AsyncStorage.setItem("memories", JSON.stringify(items));
+    } catch (error) {
+      console.error("Error saving memories:", error);
+    }
+  };
 
   const handleAddMemory = async () => {
     if (!newMemory.title.trim() || !newMemory.content.trim()) {
@@ -52,17 +68,26 @@ export default function MemoryScreen() {
     }
 
     try {
-      await createMemoryMutation.mutateAsync({
-        category: selectedCategory,
+      const newItem: MemoryItem = {
+        id: Date.now().toString(),
         title: newMemory.title,
         content: newMemory.content,
-      });
+        category: selectedCategory,
+        createdAt: Date.now(),
+      };
+
+      const updatedMemories = [newItem, ...memories];
+      setMemories(updatedMemories);
+      await saveMemories(updatedMemories);
+      setShowAddModal(false);
+      setNewMemory({ title: "", content: "" });
+      Alert.alert("نجح", "تم حفظ المعلومة بنجاح");
     } catch (error) {
       Alert.alert("خطأ", "فشل حفظ المعلومة");
     }
   };
 
-  const handleDeleteMemory = (id: number) => {
+  const handleDeleteMemory = (id: string) => {
     Alert.alert("تأكيد", "هل تريد حذف هذه المعلومة؟", [
       { text: "إلغاء", style: "cancel" },
       {
@@ -70,7 +95,9 @@ export default function MemoryScreen() {
         style: "destructive",
         onPress: async () => {
           try {
-            await deleteMemoryMutation.mutateAsync({ id });
+            const updatedMemories = memories.filter(m => m.id !== id);
+            setMemories(updatedMemories);
+            await saveMemories(updatedMemories);
           } catch (error) {
             Alert.alert("خطأ", "فشل حذف المعلومة");
           }
@@ -93,7 +120,7 @@ export default function MemoryScreen() {
     task: "#EF4444",
   };
 
-  const renderMemoryItem = ({ item }: { item: any }) => (
+  const renderMemoryItem = ({ item }: { item: MemoryItem }) => (
     <View className="px-4 py-2">
       <View className="bg-surface rounded-xl p-4 border border-border">
         <View className="flex-row items-start justify-between mb-2">
@@ -145,15 +172,15 @@ export default function MemoryScreen() {
       </View>
 
       {/* Memory List */}
-      {memoryQuery.isLoading ? (
+      {isLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
-      ) : memoryQuery.data && memoryQuery.data.length > 0 ? (
+      ) : memories && memories.length > 0 ? (
         <FlatList
-          data={memoryQuery.data}
+          data={memories}
           renderItem={renderMemoryItem}
-          keyExtractor={(item) => item.id.toString()}
+          keyExtractor={(item) => item.id}
           contentContainerStyle={{ paddingVertical: 12 }}
           scrollEnabled={true}
         />
@@ -231,7 +258,16 @@ export default function MemoryScreen() {
                 }
                 placeholder="أدخل عنوان المعلومة"
                 placeholderTextColor={colors.muted}
-                className="bg-surface border border-border rounded-lg px-4 py-3 text-foreground mb-4"
+                style={{
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderWidth: 1,
+                  borderRadius: 8,
+                  paddingHorizontal: 16,
+                  paddingVertical: 12,
+                  color: colors.foreground,
+                  marginBottom: 16,
+                }}
                 maxLength={255}
               />
 
@@ -246,11 +282,21 @@ export default function MemoryScreen() {
                 }
                 placeholder="أدخل تفاصيل المعلومة"
                 placeholderTextColor={colors.muted}
-                className="bg-surface border border-border rounded-lg px-4 py-3 text-foreground mb-6"
+                style={{
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderWidth: 1,
+                  borderRadius: 8,
+                  paddingHorizontal: 16,
+                  paddingVertical: 12,
+                  color: colors.foreground,
+                  marginBottom: 24,
+                  minHeight: 120,
+                  textAlignVertical: 'top',
+                }}
                 multiline
                 numberOfLines={5}
                 maxLength={5000}
-                textAlignVertical="top"
               />
 
               {/* Action Buttons */}
@@ -266,16 +312,11 @@ export default function MemoryScreen() {
 
                 <TouchableOpacity
                   onPress={handleAddMemory}
-                  disabled={createMemoryMutation.isPending}
                   className="flex-1 bg-primary rounded-lg py-3 active:opacity-70"
                 >
-                  {createMemoryMutation.isPending ? (
-                    <ActivityIndicator size="small" color="#0A0E27" />
-                  ) : (
-                    <Text className="text-center font-semibold text-foreground">
-                      حفظ
-                    </Text>
-                  )}
+                  <Text className="text-center font-semibold text-background">
+                    حفظ
+                  </Text>
                 </TouchableOpacity>
               </View>
             </ScrollView>
