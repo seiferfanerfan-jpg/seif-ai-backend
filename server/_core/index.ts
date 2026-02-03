@@ -60,6 +60,32 @@ async function startServer() {
     res.json({ ok: true, timestamp: Date.now() });
   });
 
+  app.post("/api/chat", async (req, res) => {
+    try {
+      const { content } = req.body;
+      if (!content) {
+        return res.status(400).json({ error: "Content is required" });
+      }
+      const { invokeLLM } = await import("./llm");
+      const messages: any[] = [
+        {
+          role: "system",
+          content: "أنت سيف AI، مساعد ذكي شخصي مسلم. تتحدث بالعامية المصرية بشكل طبيعي وودود.",
+        },
+        {
+          role: "user",
+          content: content,
+        },
+      ];
+      const response = await invokeLLM({ messages: messages as any });
+      const aiContent = response.choices[0]?.message?.content || "معذرة، حدث خطأ في المعالجة.";
+      res.json({ success: true, content: aiContent });
+    } catch (error) {
+      console.error("Error in chat endpoint:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
   app.use(
     "/api/trpc",
     createExpressMiddleware({
