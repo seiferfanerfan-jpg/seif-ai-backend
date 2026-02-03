@@ -38,7 +38,6 @@ export default function ChatScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
 
-  // تحميل المحادثات المحفوظة
   useEffect(() => {
     loadConversations();
   }, []);
@@ -69,11 +68,9 @@ export default function ChatScreen() {
 
   const generateConversationTitle = async (firstMessage: string): Promise<string> => {
     try {
-      // إذا كانت الرسالة قصيرة، استخدمها كعنوان
       if (firstMessage.length <= 30) {
         return firstMessage;
       }
-      // خذ أول 30 حرف وأضف ...
       return firstMessage.substring(0, 30) + '...';
     } catch {
       return 'محادثة جديدة';
@@ -128,15 +125,56 @@ export default function ChatScreen() {
     }
   };
 
+  const extractAndSaveInfo = async (userMessage: string) => {
+    try {
+      const extractUrl = process.env.EXPO_PUBLIC_API_URL 
+        ? `${process.env.EXPO_PUBLIC_API_URL}/api/extract-info`
+        : 'https://3000-iedn8i3sdmq9kchknoeyv-35851712.sg1.manus.computer/api/extract-info';
+      
+      const extractResponse = await fetch(extractUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          userMessage: userMessage,
+        }),
+      });
+      
+      if (extractResponse.ok) {
+        const extractedData = await extractResponse.json();
+        if (extractedData.data?.extractedInfo && extractedData.data.extractedInfo.length > 0) {
+          const memories = extractedData.data.extractedInfo;
+          const savedMemories = await AsyncStorage.getItem('memories');
+          const existingMemories = savedMemories ? JSON.parse(savedMemories) : [];
+          
+          for (const info of memories) {
+            const newMemory = {
+              id: Date.now().toString() + Math.random(),
+              title: info.title,
+              content: info.content,
+              category: info.category || 'personal',
+              createdAt: Date.now(),
+            };
+            existingMemories.unshift(newMemory);
+          }
+          
+          await AsyncStorage.setItem('memories', JSON.stringify(existingMemories));
+          console.log('تم حفظ المعلومات تلقائياً:', memories);
+        }
+      }
+    } catch (extractError) {
+      console.error('Error extracting info:', extractError);
+    }
+  };
+
   const handleSendMessage = async () => {
     if (!inputText.trim()) return;
 
-    // إنشاء محادثة جديدة إذا لم تكن هناك
     if (!currentConversationId) {
       await createNewConversation();
     }
 
-    // إضافة رسالة المستخدم
     const userMsg: Message = {
       id: Date.now().toString(),
       sender: 'user',
@@ -171,7 +209,6 @@ export default function ChatScreen() {
 
       const data = await response.json();
       
-      // إضافة رد AI
       const aiMsg: Message = {
         id: Date.now().toString(),
         sender: 'ai',
@@ -182,10 +219,8 @@ export default function ChatScreen() {
       const updatedMessages = [...newMessages, aiMsg];
       setMessages(updatedMessages);
 
-      // تحديث المحادثة
       const updatedConvs = await Promise.all(conversations.map(async (conv) => {
         if (conv.id === currentConversationId) {
-          // تحديث العنوان إذا كانت هذه أول رسالة
           const title = conv.messages.length === 1 
             ? await generateConversationTitle(messageContent)
             : conv.title;
@@ -202,6 +237,9 @@ export default function ChatScreen() {
       
       setConversations(updatedConvs);
       await saveConversations(updatedConvs);
+
+      // استخراج وحفظ المعلومات تلقائياً بدون انتظار
+      extractAndSaveInfo(messageContent);
     } catch (error) {
       console.error('Chat error:', error);
       const errorMsg: Message = {
@@ -219,7 +257,6 @@ export default function ChatScreen() {
   return (
     <ScreenContainer className="flex-1 bg-background">
       <View className="flex-1 flex-row">
-        {/* الشريط الجانبي */}
         {showSidebar && (
           <View className="w-64 bg-surface border-r border-border">
             <View className="p-4 border-b border-border">
@@ -259,7 +296,6 @@ export default function ChatScreen() {
           </View>
         )}
 
-        {/* منطقة المحادثة */}
         <View className="flex-1">
           <View className="flex-row items-center justify-between p-4 border-b border-border">
             <Pressable onPress={() => setShowSidebar(!showSidebar)}>
@@ -319,7 +355,6 @@ export default function ChatScreen() {
             </View>
           </ScrollView>
 
-          {/* منطقة الإدخال */}
           <View className="border-t border-border bg-background p-4 gap-3">
             <TextInput
               value={inputText}

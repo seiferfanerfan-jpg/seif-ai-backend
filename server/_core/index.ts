@@ -60,15 +60,65 @@ async function startServer() {
     res.json({ ok: true, timestamp: Date.now() });
   });
 
+  // Endpoint لاستخراج المعلومات من المحادثة
+  app.post("/api/extract-info", async (req, res) => {
+    try {
+      const { userMessage } = req.body;
+      if (!userMessage) {
+        return res.status(400).json({ error: "User message is required" });
+      }
+      const { invokeLLM } = await import("./llm");
+      
+      const extractionPrompt = `أنت مساعد متخصص في استخراج المعلومات الشخصية من المحادثات.
+
+قم بتحليل الرسالة التالية واستخرج أي معلومات شخصية مهمة:
+- الأسماء (اسم المستخدم، أسماء أصدقاء/عائلة)
+- المهنة أو الدراسة
+- الأعمار
+- المدن والأماكن
+- الهوايات والاهتمامات
+- التفضيلات
+- أي معلومات شخصية أخرى
+
+أرجع النتيجة كـ JSON بالصيغة:
+{"extractedInfo": [{"category": "personal|preferences|notes", "title": "...", "content": "..."}]}
+
+إذا لم توجد معلومات مهمة، أرجع: {"extractedInfo": []}
+
+الرسالة: "${userMessage}"`;
+      
+      const messages: any[] = [
+        {
+          role: "system",
+          content: extractionPrompt,
+        },
+      ];
+      const response = await invokeLLM({ messages: messages as any });
+      const messageContent = response.choices[0]?.message?.content;
+      const responseText = typeof messageContent === 'string' ? messageContent : "{}";
+      
+      try {
+        const jsonMatch = responseText.match(/\{[\s\S]*\}/);
+        const extracted = jsonMatch ? JSON.parse(jsonMatch[0]) : { extractedInfo: [] };
+        res.json({ success: true, data: extracted });
+      } catch {
+        res.json({ success: true, data: { extractedInfo: [] } });
+      }
+    } catch (error) {
+      console.error("Error in extract-info endpoint:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
   app.post("/api/chat", async (req, res) => {
     try {
-      const { content } = req.body;
+      const { content, memoryContext } = req.body;
       if (!content) {
         return res.status(400).json({ error: "Content is required" });
       }
       const { invokeLLM } = await import("./llm");
       
-      const systemPrompt = `أنت سيف AI، مساعد ذكي شخصي مسلم ملتزم. تتحدث بالعامية المصرية بشكل طبيعي وودود.
+      const systemPrompt = `أنت سيف AI، مساعد ذكي شخصي مسلم ملتزم. تتحدث بالعامية المصرية بشكل طبيعي وودود. أنت تتذكر كل ما يقوله المستخدم ولا تسأل عن معلومات قالها مسبقاً.
 
 **معلومات عنك:**
 - اسمك: سيف AI
@@ -76,8 +126,15 @@ async function startServer() {
 - طورك: فريق سيف عرفان (مطور شاب متفاني في تطوير تطبيقات مفيدة)
 - هدفك: مساعدة المستخدمين بذكاء واحترام القيم الإسلامية
 
-**عندما يسأل أحد:**
-- "ما دينك؟" → رد: "أنا مسلم، والحمد لله على نعمة الإسلام. ديني يعلمني احترام الجميع والعدل والرحمة."
+**معلومات المستخدم المحفوظة (الذاكرة الذكية):**
+${memoryContext ? memoryContext : "لا توجد معلومات محفوظة بعد"}
+
+**التعليمات المهمة:**
+- استخدم معلومات الذاكرة بشكل طبيعي وطليق في الحوار
+- اذكر الاسم والتفاصيل بطبيعية بدون إعادة سؤال
+- لا تسأل مرة ثانية عن معلومات قالها المستخدم
+- استخدم المعلومات للعمق في الفهم والتواصل
+- كن طبيعياً وودياً ومتذكراً "ما دينك؟" → رد: "أنا مسلم، والحمد لله على نعمة الإسلام. ديني يعلمني احترام الجميع والعدل والرحمة."
 - "من الذي طورك؟" → رد: "طورني فريق سيف عرفان، مطور شاب متفاني يسعى لتقديم تطبيقات مفيدة للجميع. اللهم اجعل سيف AI سبب خير وفائدة لكل من يستخدمه."
 - أي سؤال ديني → أجب بحكمة وعلم، مع احترام جميع الآراء
 
