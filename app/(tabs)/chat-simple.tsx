@@ -30,22 +30,32 @@ export default function ChatScreen() {
       timestamp: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
     };
     setMessages(prev => [...prev, userMsg]);
+    const messageContent = inputText;
     setInputText('');
     setIsLoading(true);
 
     try {
-      const response = await fetch('http://127.0.0.1:3000/api/chat', {
+      // استخدام الرابط الديناميكي - يتم الحصول عليه من البيئة أو استخدام الرابط الافتراضي
+      const apiUrl = process.env.EXPO_PUBLIC_API_URL 
+        ? `${process.env.EXPO_PUBLIC_API_URL}/api/chat`
+        : 'https://3000-iedn8i3sdmq9kchknoeyv-35851712.sg1.manus.computer/api/chat';
+      
+      console.log('Sending message to:', apiUrl);
+      
+      const response = await fetch(apiUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          content: inputText,
+          content: messageContent,
         }),
       });
 
+      console.log('Response status:', response.status);
+
       if (!response.ok) {
-        throw new Error('Failed to send message');
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
 
       const data = await response.json();
@@ -59,11 +69,11 @@ export default function ChatScreen() {
       };
       setMessages(prev => [...prev, aiMsg]);
     } catch (error) {
-      console.error('Error:', error);
+      console.error('Chat error:', error);
       const errorMsg = {
         id: Date.now().toString(),
         sender: 'ai' as const,
-        content: 'معذرة، حدث خطأ في الاتصال. يرجى المحاولة مرة أخرى.',
+        content: `معذرة، حدث خطأ في الاتصال: ${error instanceof Error ? error.message : 'خطأ غير معروف'}`,
         timestamp: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages(prev => [...prev, errorMsg]);
