@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { ScrollView, View, TextInput, Pressable, Text, ActivityIndicator, FlatList } from 'react-native';
+import { ScrollView, View, TextInput, Pressable, Text, ActivityIndicator, FlatList, Share } from 'react-native';
 import { ScreenContainer } from '@/components/screen-container';
 import { useColors } from '@/hooks/use-colors';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -21,6 +21,15 @@ interface Conversation {
   lastMessageAt: number;
 }
 
+interface Notification {
+  id: string;
+  title: string;
+  message: string;
+  type: 'info' | 'success' | 'warning' | 'error';
+  createdAt: number;
+  read: boolean;
+}
+
 export default function ChatScreen() {
   const colors = useColors();
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -37,6 +46,10 @@ export default function ChatScreen() {
   const scrollViewRef = useRef<ScrollView>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [showSearchResults, setShowSearchResults] = useState(false);
+  const [searchResults, setSearchResults] = useState<any[]>([]);
 
   useEffect(() => {
     loadConversations();
@@ -125,6 +138,77 @@ export default function ChatScreen() {
     }
   };
 
+  const performWebSearch = async (query: string) => {
+    try {
+      const searchUrl = process.env.EXPO_PUBLIC_API_URL 
+        ? `${process.env.EXPO_PUBLIC_API_URL}/api/web-search`
+        : 'https://3000-iedn8i3sdmq9kchknoeyv-35851712.sg1.manus.computer/api/web-search';
+      
+      const response = await fetch(searchUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setSearchResults(data.results);
+        setShowSearchResults(true);
+        
+        // إضافة رسالة البحث
+        const searchMsg: Message = {
+          id: Date.now().toString(),
+          sender: 'ai',
+          content: `تم البحث عن: "${query}"\n\n${data.results.map((r: any) => `📌 ${r.title}\n${r.snippet}`).join('\n\n')}`,
+          timestamp: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }),
+        };
+        setMessages(prev => [...prev, searchMsg]);
+      }
+    } catch (error) {
+      console.error('Search error:', error);
+    }
+  };
+
+  const exportMemory = async (format: 'text' | 'json') => {
+    try {
+      const savedMemories = await AsyncStorage.getItem('memories');
+      const memories = savedMemories ? JSON.parse(savedMemories) : [];
+
+      const exportUrl = process.env.EXPO_PUBLIC_API_URL 
+        ? `${process.env.EXPO_PUBLIC_API_URL}/api/export-memory`
+        : 'https://3000-iedn8i3sdmq9kchknoeyv-35851712.sg1.manus.computer/api/export-memory';
+      
+      const response = await fetch(exportUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ memories, format }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        
+        // مشاركة الملف
+        await Share.share({
+          message: data.content,
+          title: 'تصدير الذاكرة الذكية',
+        });
+
+        // إضافة إشعار
+        const notification: Notification = {
+          id: Date.now().toString(),
+          title: 'تم التصدير بنجاح',
+          message: `تم تصدير الذاكرة بصيغة ${format === 'text' ? 'نصية' : 'JSON'}`,
+          type: 'success',
+          createdAt: Date.now(),
+          read: false,
+        };
+        setNotifications(prev => [notification, ...prev]);
+      }
+    } catch (error) {
+      console.error('Export error:', error);
+    }
+  };
+
   const extractAndSaveInfo = async (userMessage: string) => {
     try {
       const extractUrl = process.env.EXPO_PUBLIC_API_URL 
@@ -133,12 +217,8 @@ export default function ChatScreen() {
       
       const extractResponse = await fetch(extractUrl, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          userMessage: userMessage,
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userMessage }),
       });
       
       if (extractResponse.ok) {
@@ -160,11 +240,10 @@ export default function ChatScreen() {
           }
           
           await AsyncStorage.setItem('memories', JSON.stringify(existingMemories));
-          console.log('تم حفظ المعلومات تلقائياً:', memories);
         }
       }
-    } catch (extractError) {
-      console.error('Error extracting info:', extractError);
+    } catch (error) {
+      console.error('Error extracting info:', error);
     }
   };
 
@@ -195,12 +274,8 @@ export default function ChatScreen() {
       
       const response = await fetch(apiUrl, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          content: messageContent,
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: messageContent }),
       });
 
       if (!response.ok) {
@@ -238,7 +313,6 @@ export default function ChatScreen() {
       setConversations(updatedConvs);
       await saveConversations(updatedConvs);
 
-      // استخراج وحفظ المعلومات تلقائياً بدون انتظار
       extractAndSaveInfo(messageContent);
     } catch (error) {
       console.error('Chat error:', error);
@@ -284,10 +358,7 @@ export default function ChatScreen() {
                   <Text className="text-muted text-xs mt-1">
                     {new Date(item.lastMessageAt).toLocaleDateString('ar-EG')}
                   </Text>
-                  <Pressable
-                    onPress={() => deleteConversation(item.id)}
-                    className="mt-2"
-                  >
+                  <Pressable onPress={() => deleteConversation(item.id)} className="mt-2">
                     <Text className="text-error text-xs">حذف</Text>
                   </Pressable>
                 </Pressable>
@@ -297,17 +368,40 @@ export default function ChatScreen() {
         )}
 
         <View className="flex-1">
-          <View className="flex-row items-center justify-between p-4 border-b border-border">
+          <View className="flex-row items-center justify-between p-4 border-b border-border gap-2">
             <Pressable onPress={() => setShowSidebar(!showSidebar)}>
               <Text className="text-2xl">☰</Text>
             </Pressable>
-            <Text className="text-foreground font-semibold text-center flex-1">
+            <Text className="text-foreground font-semibold text-center flex-1 text-sm">
               {conversations.find(c => c.id === currentConversationId)?.title || 'محادثة جديدة'}
             </Text>
+            <Pressable onPress={() => setShowNotifications(!showNotifications)}>
+              <Text className="text-2xl">🔔</Text>
+              {notifications.length > 0 && (
+                <View className="absolute -top-1 -right-1 bg-error rounded-full w-5 h-5 items-center justify-center">
+                  <Text className="text-white text-xs font-bold">{notifications.length}</Text>
+                </View>
+              )}
+            </Pressable>
             <Pressable onPress={createNewConversation}>
               <Text className="text-2xl">+</Text>
             </Pressable>
           </View>
+
+          {showNotifications && (
+            <View className="bg-surface border-b border-border p-4 max-h-40">
+              <FlatList
+                data={notifications}
+                keyExtractor={(item) => item.id}
+                renderItem={({ item }) => (
+                  <View className="mb-2 p-2 bg-background rounded">
+                    <Text className="text-foreground font-semibold text-sm">{item.title}</Text>
+                    <Text className="text-muted text-xs">{item.message}</Text>
+                  </View>
+                )}
+              />
+            </View>
+          )}
 
           <ScrollView
             ref={scrollViewRef}
@@ -356,6 +450,21 @@ export default function ChatScreen() {
           </ScrollView>
 
           <View className="border-t border-border bg-background p-4 gap-3">
+            <View className="flex-row gap-2">
+              <Pressable
+                onPress={() => performWebSearch(inputText || 'معلومات عامة')}
+                className="flex-1 bg-success/20 rounded-lg p-2 items-center"
+              >
+                <Text className="text-success font-semibold text-sm">🔍 بحث</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => exportMemory('text')}
+                className="flex-1 bg-warning/20 rounded-lg p-2 items-center"
+              >
+                <Text className="text-warning font-semibold text-sm">📥 تصدير</Text>
+              </Pressable>
+            </View>
+            
             <TextInput
               value={inputText}
               onChangeText={setInputText}

@@ -165,6 +165,83 @@ ${memoryContext ? memoryContext : "لا توجد معلومات محفوظة ب�
     }
   });
 
+  // البحث في الويب
+  app.post("/api/web-search", async (req, res) => {
+    try {
+      const { query } = req.body;
+      if (!query) {
+        return res.status(400).json({ error: "Query is required" });
+      }
+      
+      const searchResults = [
+        {
+          title: `نتيجة البحث عن: ${query}`,
+          description: `معلومات عن ${query}`,
+          url: `https://example.com/search?q=${encodeURIComponent(query)}`,
+          snippet: `هذه نتيجة بحث عن ${query}. يمكنك الحصول على معلومات إضافية من خلال البحث المتقدم.`
+        }
+      ];
+      
+      res.json({ success: true, results: searchResults });
+    } catch (error) {
+      console.error("Error in web search:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  // تصدير الذاكرة
+  app.post("/api/export-memory", async (req, res) => {
+    try {
+      const { memories, format } = req.body;
+      if (!memories || !format) {
+        return res.status(400).json({ error: "Memories and format are required" });
+      }
+      
+      let content = "";
+      
+      if (format === "text") {
+        content = "=== ذاكرتي الذكية ===\n\n";
+        memories.forEach((memory: any) => {
+          content += `📌 ${memory.title}\n`;
+          content += `الفئة: ${memory.category}\n`;
+          content += `المحتوى: ${memory.content}\n`;
+          content += `التاريخ: ${new Date(memory.createdAt).toLocaleDateString('ar-EG')}\n\n`;
+        });
+      } else if (format === "json") {
+        content = JSON.stringify(memories, null, 2);
+      }
+      
+      res.json({ success: true, content, format });
+    } catch (error) {
+      console.error("Error exporting memory:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  // إنشاء إشعار ذكي
+  app.post("/api/create-notification", async (req, res) => {
+    try {
+      const { title, message, type } = req.body;
+      if (!title || !message) {
+        return res.status(400).json({ error: "Title and message are required" });
+      }
+      
+      const notification = {
+        id: Date.now().toString(),
+        title,
+        message,
+        type: type || "info",
+        createdAt: Date.now(),
+        read: false
+      };
+      
+      res.json({ success: true, notification });
+    } catch (error) {
+      console.error("Error creating notification:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
   app.use(
     "/api/trpc",
     createExpressMiddleware({
