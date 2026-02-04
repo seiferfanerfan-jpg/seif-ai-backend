@@ -142,7 +142,7 @@ export default function ChatScreen() {
     try {
       const searchUrl = process.env.EXPO_PUBLIC_API_URL 
         ? `${process.env.EXPO_PUBLIC_API_URL}/api/web-search`
-        : 'https://3000-iedn8i3sdmq9kchknoeyv-35851712.sg1.manus.computer/api/web-search';
+        : 'http://127.0.0.1:3001/api/web-search';
       
       const response = await fetch(searchUrl, {
         method: 'POST',
@@ -176,7 +176,7 @@ export default function ChatScreen() {
 
       const exportUrl = process.env.EXPO_PUBLIC_API_URL 
         ? `${process.env.EXPO_PUBLIC_API_URL}/api/export-memory`
-        : 'https://3000-iedn8i3sdmq9kchknoeyv-35851712.sg1.manus.computer/api/export-memory';
+        : 'http://127.0.0.1:3001/api/export-memory';
       
       const response = await fetch(exportUrl, {
         method: 'POST',
@@ -213,7 +213,7 @@ export default function ChatScreen() {
     try {
       const extractUrl = process.env.EXPO_PUBLIC_API_URL 
         ? `${process.env.EXPO_PUBLIC_API_URL}/api/extract-info`
-        : 'https://3000-iedn8i3sdmq9kchknoeyv-35851712.sg1.manus.computer/api/extract-info';
+        : 'http://127.0.0.1:3001/api/extract-info';
       
       const extractResponse = await fetch(extractUrl, {
         method: 'POST',
@@ -270,7 +270,7 @@ export default function ChatScreen() {
     try {
       const apiUrl = process.env.EXPO_PUBLIC_API_URL 
         ? `${process.env.EXPO_PUBLIC_API_URL}/api/chat`
-        : 'https://3000-iedn8i3sdmq9kchknoeyv-35851712.sg1.manus.computer/api/chat';
+        : 'http://127.0.0.1:3001/api/chat';
       
       const response = await fetch(apiUrl, {
         method: 'POST',
